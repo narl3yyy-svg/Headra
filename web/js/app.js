@@ -83,7 +83,7 @@ function startOrientationSensor() {
   try {
     sensor = new AbsoluteOrientationSensor({ frequency: 30, referenceFrame: 'device' });
     sensor.addEventListener('reading', () => {
-      if (sensor.quaternion) addHeading(headingFromQuaternion(sensor.quaternion));
+      if (sensor?.quaternion) addHeading(headingFromQuaternion(sensor.quaternion), 'sensor');
     });
     sensor.addEventListener('error', (e) => {
       sensorError = `${e.error?.name || 'Error'}: ${e.error?.message || ''}`.trim();
@@ -96,7 +96,20 @@ function startOrientationSensor() {
   }
 }
 
-function addHeading(h) {
+// Use one compass source: the first that delivers. Running two at once is wasted work, and
+// on some phones a strain on the browser.
+let source = '';
+function addHeading(h, from) {
+  if (!source) {
+    source = from;
+    if (from === 'event' && sensor) {
+      try { sensor.stop(); } catch {}
+      sensor = null;
+    } else if (from === 'sensor') {
+      window.removeEventListener('deviceorientationabsolute', onAbsolute);
+      window.removeEventListener('deviceorientation', onOrientation);
+    }
+  } else if (from !== source) return;
   sawSensor = true;
   const cx = Math.cos(rad(h)), cy = Math.sin(rad(h));
   if (!haveHeading) {
@@ -114,7 +127,7 @@ function addHeading(h) {
 function onAbsolute(e) {
   orientationEvents++;
   if (e.alpha === null) return;
-  addHeading(headingFrom(e.alpha, e.beta ?? 0, e.gamma ?? 0));
+  addHeading(headingFrom(e.alpha, e.beta ?? 0, e.gamma ?? 0), 'event');
 }
 
 // Safari: a ready-made compass heading. Firefox: an absolute deviceorientation event.
@@ -122,9 +135,9 @@ function onOrientation(e) {
   orientationEvents++;
   if (typeof e.webkitCompassHeading === 'number') {
     lowAccuracy = e.webkitCompassAccuracy < 0 || e.webkitCompassAccuracy > 25;
-    addHeading(norm(e.webkitCompassHeading));
+    addHeading(norm(e.webkitCompassHeading), 'event');
   } else if (e.absolute && e.alpha !== null) {
-    addHeading(headingFrom(e.alpha, e.beta ?? 0, e.gamma ?? 0));
+    addHeading(headingFrom(e.alpha, e.beta ?? 0, e.gamma ?? 0), 'event');
   }
 }
 
@@ -145,28 +158,90 @@ function setDeclinationFrom(pos) {
   refreshMode();
 }
 
+// Location is asked for only when you tap "Use my location" (or when it's already allowed).
+// True north needs one rough position; live GPS for the panel starts a moment later.
+// Headra remembers how far it got: if the browser closed while getting location last time,
+// it keeps true north but leaves live GPS off until you turn it on.
+const stage = store.get('stage', '');
+let gpsSafeMode = stage === 'locating' || stage === 'gps';
+let watching = false;
+function setStage(s) {
+  store.set('stage', s);
+}
+// A normal close or reload isn't a crash.
+window.addEventListener('pagehide', () => {
+  const s = store.get('stage', '');
+  if (s === 'locating' || s === 'gps') setStage(fix ? 'ok' : '');
+});
+
+function locationError(err) {
+  locationState = err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable';
+  setStage(locationState === 'denied' ? '' : store.get('stage', ''));
+  refreshMode();
+  updateGps();
+}
+
 function startLocation() {
   if (!('geolocation' in navigator)) {
     locationState = 'unavailable';
     refreshMode();
     return;
   }
+  $('[data-locate]').hidden = true;
+  locationState = 'asking';
+  refreshMode();
+  setStage('locating');
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      locationState = 'ok';
+      setStage('declination');
+      setDeclinationFrom(pos);
+      fix = pos;
+      updateGps();
+      if (!gpsSafeMode) setTimeout(startLiveGps, 1500);
+      else updateGps();
+    },
+    locationError,
+    { enableHighAccuracy: false, maximumAge: 15 * 60_000, timeout: 30_000 }
+  );
+}
+
+function startLiveGps() {
+  if (watching || !('geolocation' in navigator)) return;
+  watching = true;
+  gpsSafeMode = false;
+  $('[data-gps-start]').hidden = true;
+  setStage('gps');
   navigator.geolocation.watchPosition(
     (pos) => {
       locationState = 'ok';
-      const first = !fix;
       fix = pos;
+      setStage('ok');
       // Declination barely changes as you move; refreshing every few minutes is plenty.
-      if (first || declinationFromLastFix || Date.now() - declinationAt > 5 * 60_000) setDeclinationFrom(pos);
+      if (declinationFromLastFix || Date.now() - declinationAt > 5 * 60_000) setDeclinationFrom(pos);
       updateGps();
     },
-    (err) => {
-      locationState = err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable';
-      refreshMode();
-      updateGps();
-    },
+    locationError,
     { enableHighAccuracy: true, maximumAge: 1000, timeout: 30_000 }
   );
+}
+
+$('[data-locate]').addEventListener('click', startLocation);
+$('[data-gps-start]').addEventListener('click', startLiveGps);
+
+// Already allowed: no prompt will appear, so carry on as before. Otherwise wait for the tap.
+async function initLocation() {
+  let state = 'prompt';
+  try {
+    state = (await navigator.permissions.query({ name: 'geolocation' })).state;
+  } catch {}
+  // After a crash while locating, wait for a tap even if location is allowed.
+  if (state === 'granted' && stage !== 'locating') startLocation();
+  else {
+    if (state === 'denied') locationState = 'denied';
+    $('[data-locate]').hidden = false;
+    refreshMode();
+  }
 }
 
 /* ---------------------------------------------------------------- header + notes */
@@ -181,8 +256,10 @@ function refreshMode() {
   } else {
     label.textContent = 'TRUE NORTH · tap for magnetic';
     if (d) text = `Declination ${d}${declinationFromLastFix ? ' (last known location)' : ''}`;
-    else if (locationState === 'denied') text = 'Allow location for this site to get true north';
-    else text = 'Waiting for GPS to correct to true north…';
+    else if (locationState === 'denied') text = 'Location is blocked for this site. Allow it in the browser’s site settings for true north.';
+    else if (locationState === 'asking') text = 'Finding your location for true north…';
+    else if (stage === 'locating' && !fix) text = 'The browser closed while finding your location last time. Tap below to try again.';
+    else text = 'Showing magnetic north until location is known.';
   }
   note.textContent = lowAccuracy ? 'Low accuracy: wave the phone in a figure 8' : text;
   note.classList.toggle('warn', lowAccuracy);
@@ -213,6 +290,8 @@ function updateGps() {
   const age = fix ? Date.now() - fix.timestamp : Infinity;
   const fresh = age < FIX_TIMEOUT_MS;
   if (locationState === 'denied') set('status', 'No permission', 'red');
+  else if (!fix && locationState !== 'asking' && locationState !== 'ok') set('status', 'Off', '');
+  else if (!watching && fix) set('status', gpsSafeMode ? 'Live GPS off' : 'Starting…', gpsSafeMode ? 'amber' : '');
   else if (locationState === 'unavailable' && !fix) set('status', 'Unavailable', 'red');
   else if (fresh) set('status', fix.coords.altitude !== null ? '3D fix' : '2D fix', 'green');
   else set('status', 'Searching…', 'amber');
@@ -362,7 +441,7 @@ function listen() {
   window.addEventListener('deviceorientationabsolute', onAbsolute);
   window.addEventListener('deviceorientation', onOrientation);
   startOrientationSensor();
-  startLocation();
+  initLocation();
   keepAwake();
   refreshMode();
   updateGps();
@@ -433,6 +512,7 @@ async function start() {
   if (!(await gotReading(2500))) showProblem();
 }
 start();
+if (gpsSafeMode) $('[data-gps-start]').hidden = false;
 refreshMode();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

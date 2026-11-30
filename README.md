@@ -43,8 +43,9 @@ satellites or signal strength. The [Android app](https://narl3y.bid/app/headra) 
 ## How to use
 
 1. Open **[apps.narl3y.bid/headra](https://apps.narl3y.bid/headra/)** on your phone.
-2. Tap **Start** if asked, and allow motion access and **location** (used only for true north and the GPS panel).
-3. Tap the heading to switch between true and magnetic north.
+2. Tap **Start** if asked (iPhone) and allow motion access. The compass starts on magnetic north.
+3. Tap **Use my location for true north** and allow location. It is used only for true north and the GPS panel.
+4. Tap the heading to switch between true and magnetic north.
 
 > **Tip:** if the heading wanders, wave the phone in a figure 8, away from magnets and metal.
 
