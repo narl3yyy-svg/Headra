@@ -13,7 +13,7 @@ True north by default, magnetic north with one tap, and a live GPS status panel.
 ![Offline](https://img.shields.io/badge/works-offline-1f2937)
 ![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)
 
-[**Download**](https://narl3y.bid/app/headra) · [Use it in your browser](https://apps.narl3y.bid/headra/) · [Features](#features) · [Tips](#tips) · [Build](#build-from-source)
+[**Download**](https://narl3y.bid/app/headra) · [Features](#features) · [Tips](#tips) · [Build](#build-from-source)
 
 </div>
 
@@ -44,13 +44,6 @@ Requires **Android 7.0** or newer.
 1. Download **Compass.apk** on your phone.
 2. Open it and allow **Install unknown apps** when Android asks.
 3. Allow **precise location** for true north and the GPS panel.
-
-### No Android? Use Headra Web
-
-The compass also runs in any phone or tablet browser, iPhone included: **[apps.narl3y.bid/headra](https://apps.narl3y.bid/headra/)**.
-True north comes from the World Magnetic Model built into the page. Browsers don't share satellite
-details, so its GPS panel shows position and accuracy only. Its source is on the
-[`headraweb`](../../tree/headraweb) branch.
 
 ## Tips
 
