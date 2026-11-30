@@ -49,10 +49,14 @@
   <div class="sheet" data-nosensor hidden>
     <div class="card">
       <img src="icon.svg" alt="" width="64" height="64">
-      <h1>Open Headra on your phone</h1>
+      <h1 data-nosensor-title>Open Headra on your phone</h1>
       <p data-nosensor-text>Headra needs the compass of a phone or tablet, and this device doesn't have one.</p>
-      <div class="qr" data-qr></div>
-      <p class="muted">Scan with your phone's camera.</p>
+      <div data-qr-wrap hidden>
+        <div class="qr" data-qr></div>
+        <p class="muted">Scan with your phone's camera.</p>
+      </div>
+      <button type="button" class="btn" data-retry hidden>Try again</button>
+      <p class="details" data-details hidden></p>
     </div>
   </div>
 </body>

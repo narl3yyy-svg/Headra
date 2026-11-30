@@ -50,17 +50,50 @@ let locationState = 'unknown'; // unknown | denied | unavailable | ok
 let sawSensor = false;
 
 /* ---------------------------------------------------------------- heading */
-// Heading of a device direction from the W3C orientation angles (Z-X'-Y'' rotation). When
-// the phone lies flat it is the top edge; held upright, where the back camera points.
+// Heading from the phone's orientation in the Earth frame (x east, y north, z up). When the
+// phone lies flat it is where the top edge points; held upright, where the back camera points.
+function headingFromVectors(top, back, screenUp) {
+  const v = Math.abs(screenUp) < 0.5 ? back : top;
+  return norm(deg(Math.atan2(v[0], v[1])));
+}
+
+// From the W3C orientation angles (Z-X'-Y'' rotation).
 function headingFrom(alpha, beta, gamma) {
   const a = rad(alpha), b = rad(beta), g = rad(gamma);
   const cA = Math.cos(a), sA = Math.sin(a), cB = Math.cos(b), sB = Math.sin(b), cG = Math.cos(g), sG = Math.sin(g);
-  // Rotation matrix columns in the Earth frame (x east, y north, z up).
   const top = [-cB * sA, cA * cB, sB];
   const back = [-(cA * sG + cG * sA * sB), -(sA * sG - cA * cG * sB), -cB * cG];
-  const screenUp = cB * cG; // how much the screen faces up
-  const v = Math.abs(screenUp) < 0.5 ? back : top;
-  return norm(deg(Math.atan2(v[0], v[1])));
+  return headingFromVectors(top, back, cB * cG);
+}
+
+// From a device-to-Earth quaternion [x, y, z, w] (Generic Sensor API).
+function headingFromQuaternion([x, y, z, w]) {
+  const top = [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)];
+  const back = [-2 * (x * z + y * w), -2 * (y * z - x * w), -(1 - 2 * (x * x + y * y))];
+  return headingFromVectors(top, back, 1 - 2 * (x * x + y * y));
+}
+
+// Chrome, Edge and Samsung Internet on Android: the Generic Sensor API, which also reports
+// exactly why the compass can't be used (blocked, missing...).
+let sensor = null;
+let sensorError = '';
+let orientationEvents = 0;
+function startOrientationSensor() {
+  if (!window.AbsoluteOrientationSensor || sensor) return;
+  try {
+    sensor = new AbsoluteOrientationSensor({ frequency: 30, referenceFrame: 'device' });
+    sensor.addEventListener('reading', () => {
+      if (sensor.quaternion) addHeading(headingFromQuaternion(sensor.quaternion));
+    });
+    sensor.addEventListener('error', (e) => {
+      sensorError = `${e.error?.name || 'Error'}: ${e.error?.message || ''}`.trim();
+      sensor = null;
+    });
+    sensor.start();
+  } catch (e) {
+    sensorError = `${e.name}: ${e.message}`;
+    sensor = null;
+  }
 }
 
 function addHeading(h) {
@@ -79,12 +112,14 @@ function addHeading(h) {
 
 // Chrome and Edge on Android: orientation relative to magnetic north.
 function onAbsolute(e) {
+  orientationEvents++;
   if (e.alpha === null) return;
   addHeading(headingFrom(e.alpha, e.beta ?? 0, e.gamma ?? 0));
 }
 
 // Safari: a ready-made compass heading. Firefox: an absolute deviceorientation event.
 function onOrientation(e) {
+  orientationEvents++;
   if (typeof e.webkitCompassHeading === 'number') {
     lowAccuracy = e.webkitCompassAccuracy < 0 || e.webkitCompassAccuracy > 25;
     addHeading(norm(e.webkitCompassHeading));
@@ -319,20 +354,14 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && (!wakeLock || wakeLock.released)) keepAwake();
 });
 
-function showNoSensor(reason) {
-  if (reason) $('[data-nosensor-text]').textContent = reason;
-  $('[data-qr]').innerHTML = qrSvg(location.href.split('#')[0], { label: 'Link to open Headra on your phone' });
-  $('[data-nosensor]').hidden = false;
-}
-
 let listening = false;
 function listen() {
   if (listening) return;
   listening = true;
-  // Chrome and Edge give orientation relative to north; listen to both kinds, since
-  // which one carries the compass differs between browsers.
+  // Listen to everything the browser offers; whichever carries the compass wins.
   window.addEventListener('deviceorientationabsolute', onAbsolute);
   window.addEventListener('deviceorientation', onOrientation);
+  startOrientationSensor();
   startLocation();
   keepAwake();
   refreshMode();
@@ -347,9 +376,42 @@ const gotReading = (ms) =>
     tick();
   });
 
-// Some browsers (Safari on iPhone and iPad, and sometimes others) only share the compass
-// after a tap on a button. Ask that way; whatever the answer, keep listening and see.
-function askWithTap(denied) {
+const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const canAsk = () => 'DeviceOrientationEvent' in window && typeof DeviceOrientationEvent.requestPermission === 'function';
+// A mouse or trackpad as the main pointer means a computer (even with a touchscreen).
+const isComputer = () => matchMedia('(pointer: fine)').matches;
+
+/** On a computer: offer the phone. */
+function showComputer() {
+  $('[data-qr]').innerHTML = qrSvg(location.href.split('#')[0], { label: 'Link to open Headra on your phone' });
+  $('[data-qr-wrap]').hidden = false;
+  $('[data-nosensor]').hidden = false;
+}
+
+/** On a phone or tablet that sends no compass data: say why, as precisely as we can. */
+async function showProblem() {
+  let blocked = /NotAllowed|Security/.test(sensorError);
+  try {
+    const states = await Promise.all(['accelerometer', 'gyroscope', 'magnetometer'].map((name) =>
+      navigator.permissions.query({ name }).then((r) => r.state).catch(() => 'unknown')));
+    if (states.includes('denied')) blocked = true;
+  } catch {}
+  $('[data-nosensor-title]').textContent = 'Headra can’t read the compass';
+  $('[data-nosensor-text]').textContent = blocked
+    ? 'Motion sensors are blocked for this site. In Chrome: tap the icon left of the address › Permissions (or Site settings) › Motion sensors › Allow. Then reload this page.'
+    : iOS
+      ? 'Allow motion access: Settings › Safari › Advanced › Website Data, remove apps.narl3y.bid, then reload this page and tap Start › Allow.'
+      : 'Your browser isn’t sharing compass data with this page. Check that motion sensors are allowed for this site (Chrome: Settings › Site settings › Motion sensors), and reload. If it still fails, try Chrome.';
+  $('[data-qr-wrap]').hidden = true;
+  $('[data-details]').textContent = `Details: ${navigator.userAgent.match(/(SamsungBrowser|Firefox|EdgA|OPR|Chrome|Safari)\/[\d.]+/)?.[0] || 'browser'} · orientation events ${orientationEvents} · sensor ${sensorError || (window.AbsoluteOrientationSensor ? 'no readings' : 'not offered')}${blocked ? ' · blocked' : ''}`;
+  $('[data-details]').hidden = false;
+  $('[data-retry]').hidden = false;
+  $('[data-nosensor]').hidden = false;
+}
+$('[data-retry]').addEventListener('click', () => location.reload());
+
+// Safari on iPhone and iPad (and a few others) only share the compass after a tap.
+function askWithTap() {
   $('[data-start]').hidden = false;
   $('[data-go]').addEventListener('click', async () => {
     try {
@@ -357,25 +419,18 @@ function askWithTap(denied) {
     } catch {}
     $('[data-start]').hidden = true;
     listen();
-    if (!(await gotReading(2500))) showNoSensor(denied);
+    startOrientationSensor();
+    if (!(await gotReading(2500))) showProblem();
   }, { once: true });
 }
 
-const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const canAsk = 'DeviceOrientationEvent' in window && typeof DeviceOrientationEvent.requestPermission === 'function';
-const isComputer = !navigator.maxTouchPoints && matchMedia('(pointer: fine)').matches;
-const DENIED = 'Headra can’t read the compass. Allow motion and orientation access for this site in your browser’s settings, then reload.';
-
 async function start() {
-  if (!('DeviceOrientationEvent' in window)) return showNoSensor();
-  // iPhone and iPad never send compass data before a tap.
-  if (iOS && canAsk) return askWithTap(DENIED);
-  // Android and everything else: just listen.
-  listen();
+  if (iOS && canAsk()) return askWithTap(); // iPhone and iPad send nothing before a tap
+  listen(); // Android and everything else: just listen
   if (await gotReading(1500)) return;
-  if (isComputer) return showNoSensor();
-  if (canAsk) return askWithTap(DENIED);
-  if (!(await gotReading(2500))) showNoSensor(DENIED);
+  if (isComputer()) return showComputer();
+  if (canAsk()) return askWithTap();
+  if (!(await gotReading(2500))) showProblem();
 }
 start();
 refreshMode();
