@@ -1,0 +1,59 @@
+/* Headra. Colours from the Android app. */
+:root {
+  color-scheme: dark;
+  --bg: #12181e;
+  --panel: #1c242c;
+  --line: rgb(255 255 255 / 0.1);
+  --text: #ffffff;
+  --text-2: #b8c2cc;
+  --gray: #8a939c;
+  --accent: #4dd0e1;
+  --green: #7cfc00;
+  --amber: #ffa726;
+  --red: #ef5350;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, Consolas, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+[hidden] { display: none !important; }
+.muted { color: var(--text-2); font-size: 0.9rem; }
+
+.app { display: flex; flex-direction: column; height: 100dvh; padding-bottom: env(safe-area-inset-bottom); }
+.mode { display: grid; justify-items: center; gap: 2px; padding: 14px 16px 0; background: none; border: 0; color: inherit; cursor: pointer; font: inherit; user-select: none; }
+.mode span { font-weight: 700; font-size: 0.95rem; color: var(--accent); letter-spacing: 0.02em; }
+.mode b { font: 700 clamp(2.4rem, 12vw, 3.2rem) / 1.1 var(--mono); }
+.mode b.approx { color: var(--gray); }
+.mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+.dial { flex: 1; width: 100%; min-height: 160px; display: block; }
+.note { min-height: 1.5em; padding: 0 16px 8px; text-align: center; color: var(--text-2); font-size: 0.92rem; }
+.note.warn { color: var(--amber); }
+
+.gps { background: var(--panel); padding: 10px 16px 12px; }
+.gps h2 { font-size: 0.9rem; color: var(--accent); }
+.gps dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin-top: 4px; }
+.gps dl .wide { grid-column: span 2; }
+.gps dt { color: var(--gray); font-size: 0.75rem; }
+.gps dd { font: 1rem var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gps dd.green { color: var(--green); }
+.gps dd.amber { color: var(--amber); }
+.gps dd.red { color: var(--red); }
+.gps dd.stale { color: var(--gray); }
+.gps .fine { margin-top: 6px; color: var(--gray); font-size: 0.72rem; }
+
+.sheet { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px; background: rgb(10 14 18 / 0.92); }
+.card { width: min(100%, 380px); display: grid; justify-items: center; gap: 12px; text-align: center; padding: 28px 24px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); }
+.card h1 { font-size: 1.4rem; }
+.card p { color: var(--text-2); }
+.btn { width: 100%; height: 52px; border-radius: 14px; border: 0; background: var(--accent); color: #07262b; font: 600 1.05rem var(--font); cursor: pointer; }
+.qr { width: 200px; height: 200px; padding: 6px; border-radius: 12px; background: #fff; }
+.qr svg { width: 100%; height: 100%; display: block; }

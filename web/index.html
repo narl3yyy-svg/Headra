@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Headra · compass</title>
+  <meta name="description" content="A simple, honest compass that runs in your phone's browser: true north by default, magnetic north with one tap, and your GPS position. Nothing is sent anywhere.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#12181e">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <main class="app">
+    <button type="button" class="mode" data-mode aria-live="polite">
+      <span data-mode-label>TRUE NORTH · tap for magnetic</span>
+      <b data-heading>---</b>
+    </button>
+    <canvas class="dial" data-dial role="img" aria-label="Compass"></canvas>
+    <p class="note" data-note></p>
+
+    <section class="gps" aria-labelledby="gps-t">
+      <h2 id="gps-t">GPS</h2>
+      <dl>
+        <div><dt>Status</dt><dd data-g="status">—</dd></div>
+        <div><dt>Accuracy</dt><dd data-g="accuracy">—</dd></div>
+        <div><dt>Latitude</dt><dd data-g="lat">—</dd></div>
+        <div><dt>Longitude</dt><dd data-g="lon">—</dd></div>
+        <div><dt>Altitude</dt><dd data-g="alt">—</dd></div>
+        <div><dt>Speed</dt><dd data-g="speed">—</dd></div>
+        <div class="wide"><dt>Last fix</dt><dd data-g="age">never</dd></div>
+      </dl>
+      <p class="fine">Browsers don't show satellite details; the Android app does.</p>
+    </section>
+  </main>
+
+  <div class="sheet" data-start hidden>
+    <div class="card">
+      <img src="icon.svg" alt="" width="64" height="64">
+      <h1>Headra</h1>
+      <p>A compass that points to true north. It reads your phone's compass and, for true north, its location. Nothing leaves your device.</p>
+      <button type="button" class="btn" data-go>Start</button>
+    </div>
+  </div>
+
+  <div class="sheet" data-nosensor hidden>
+    <div class="card">
+      <img src="icon.svg" alt="" width="64" height="64">
+      <h1>Open Headra on your phone</h1>
+      <p data-nosensor-text>Headra needs the compass of a phone or tablet, and this device doesn't have one.</p>
+      <div class="qr" data-qr></div>
+      <p class="muted">Scan with your phone's camera.</p>
+    </div>
+  </div>
+</body>
+</html>
