@@ -1,5 +1,5 @@
 // Offline support: keeps a copy of Headra so it opens without a connection.
-const CACHE = 'headra-web-1';
+const CACHE = 'headra-web-2';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/qr.js', 'js/wmm.js', 'icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

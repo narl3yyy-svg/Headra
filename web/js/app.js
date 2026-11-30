@@ -325,36 +325,59 @@ function showNoSensor(reason) {
   $('[data-nosensor]').hidden = false;
 }
 
+let listening = false;
 function listen() {
-  if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', onAbsolute);
-  else window.addEventListener('deviceorientation', onOrientation);
+  if (listening) return;
+  listening = true;
+  // Chrome and Edge give orientation relative to north; listen to both kinds, since
+  // which one carries the compass differs between browsers.
+  window.addEventListener('deviceorientationabsolute', onAbsolute);
+  window.addEventListener('deviceorientation', onOrientation);
   startLocation();
   keepAwake();
   refreshMode();
   updateGps();
-  // Computers have no compass: offer the phone instead.
-  setTimeout(() => {
-    if (!sawSensor) showNoSensor();
-  }, 2500);
 }
 
-if (!('DeviceOrientationEvent' in window)) {
-  showNoSensor();
-} else if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-  // iOS asks for compass access, and only after a tap.
+// Wait up to `ms` for the first real reading.
+const gotReading = (ms) =>
+  new Promise((resolve) => {
+    const t0 = Date.now();
+    const tick = () => (sawSensor ? resolve(true) : Date.now() - t0 > ms ? resolve(false) : setTimeout(tick, 100));
+    tick();
+  });
+
+// Some browsers (Safari on iPhone and iPad, and sometimes others) only share the compass
+// after a tap on a button. Ask that way; whatever the answer, keep listening and see.
+function askWithTap(denied) {
   $('[data-start]').hidden = false;
   $('[data-go]').addEventListener('click', async () => {
-    let state = 'denied';
     try {
-      state = await DeviceOrientationEvent.requestPermission();
+      await DeviceOrientationEvent.requestPermission();
     } catch {}
     $('[data-start]').hidden = true;
-    if (state === 'granted') listen();
-    else showNoSensor('Headra needs motion and orientation access. Allow it in Safari’s settings for this site, then reload.');
-  });
-} else {
-  listen();
+    listen();
+    if (!(await gotReading(2500))) showNoSensor(denied);
+  }, { once: true });
 }
+
+const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const canAsk = 'DeviceOrientationEvent' in window && typeof DeviceOrientationEvent.requestPermission === 'function';
+const isComputer = !navigator.maxTouchPoints && matchMedia('(pointer: fine)').matches;
+const DENIED = 'Headra can’t read the compass. Allow motion and orientation access for this site in your browser’s settings, then reload.';
+
+async function start() {
+  if (!('DeviceOrientationEvent' in window)) return showNoSensor();
+  // iPhone and iPad never send compass data before a tap.
+  if (iOS && canAsk) return askWithTap(DENIED);
+  // Android and everything else: just listen.
+  listen();
+  if (await gotReading(1500)) return;
+  if (isComputer) return showNoSensor();
+  if (canAsk) return askWithTap(DENIED);
+  if (!(await gotReading(2500))) showNoSensor(DENIED);
+}
+start();
 refreshMode();
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
