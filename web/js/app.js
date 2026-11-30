@@ -43,6 +43,13 @@ let trueNorth = store.get('trueNorth', true);
 let declination = store.get('declination', null);
 let declinationFromLastFix = declination !== null;
 let declinationAt = 0;
+// A location typed in by hand: true north without the browser's location at all (some
+// Android browsers, such as some Chromium builds, crash when a page asks for location).
+let manual = store.get('manual', null);
+if (manual) {
+  declination = magneticField(manual.lat, manual.lon, 0).declination;
+  declinationFromLastFix = false;
+}
 let hx = 0, hy = 0, haveHeading = false; // smoothed magnetic heading as a unit vector
 let lowAccuracy = false;
 let fix = null;
@@ -149,6 +156,64 @@ function heading() {
 }
 
 /* ---------------------------------------------------------------- location */
+/** Read a place from text: "36.17, -115.14", "36.17° N 115.14° W", or a maps link with "@lat,lon". */
+function parsePlace(text) {
+  const t = String(text).trim();
+  const at = t.match(/@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/) || t.match(/[?&](?:q|ll|query)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
+  let lat, lon;
+  if (at) [lat, lon] = [Number(at[1]), Number(at[2])];
+  else {
+    const parts = [...t.matchAll(/(-?\d+(?:\.\d+)?)\s*°?\s*([NSEWnsew])?/g)];
+    if (parts.length < 2) return null;
+    const val = (m, neg) => (m[2] && neg.includes(m[2].toUpperCase()) ? -Math.abs(Number(m[1])) : Number(m[1]));
+    lat = val(parts[0], 'S');
+    lon = val(parts[1], 'W');
+    // "115.14 W, 36.17 N": hemisphere letters say which is which.
+    if (/[EW]/i.test(parts[0][2] || '') && /[NS]/i.test(parts[1][2] || '')) [lat, lon] = [val(parts[1], 'S'), val(parts[0], 'W')];
+  }
+  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return null;
+  return { lat, lon };
+}
+
+function setManual(place) {
+  manual = place;
+  store.set('manual', place);
+  if (place) {
+    declination = magneticField(place.lat, place.lon, 0).declination;
+    declinationFromLastFix = false;
+    store.set('declination', declination);
+  }
+  refreshMode();
+}
+
+const manualSheet = $('[data-manual]');
+const manualInput = $('[data-manual-input]');
+const manualError = $('[data-manual-error]');
+function openManual() {
+  manualInput.value = manual ? `${manual.lat.toFixed(4)}, ${manual.lon.toFixed(4)}` : '';
+  manualError.hidden = true;
+  $('[data-manual-clear]').hidden = !manual;
+  manualSheet.hidden = false;
+  manualInput.focus();
+}
+$('[data-manual-open]').addEventListener('click', openManual);
+$('[data-manual-cancel]').addEventListener('click', () => (manualSheet.hidden = true));
+$('[data-manual-clear]').addEventListener('click', () => {
+  setManual(null);
+  manualSheet.hidden = true;
+});
+$('[data-manual-form]').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const place = parsePlace(manualInput.value);
+  if (!place) {
+    manualError.textContent = 'Enter a latitude and a longitude, for example 36.17, -115.14';
+    manualError.hidden = false;
+    return;
+  }
+  setManual(place);
+  manualSheet.hidden = true;
+});
+
 function setDeclinationFrom(pos) {
   const { latitude, longitude, altitude } = pos.coords;
   declination = magneticField(latitude, longitude, (altitude || 0) / 1000).declination;
@@ -255,10 +320,10 @@ function refreshMode() {
     text = d ? `Declination here ${d}` : '';
   } else {
     label.textContent = 'TRUE NORTH · tap for magnetic';
-    if (d) text = `Declination ${d}${declinationFromLastFix ? ' (last known location)' : ''}`;
-    else if (locationState === 'denied') text = 'Location is blocked for this site. Allow it in the browser’s site settings for true north.';
+    if (stage === 'locating' && !fix && !manual) text = 'Your browser closed while finding your location. Some Android browsers do that: set your location by hand instead, or use Chrome or Firefox.';
+    else if (d) text = `Declination ${d}${manual && !fix ? ' (location set by hand)' : declinationFromLastFix ? ' (last known location)' : ''}`;
+    else if (locationState === 'denied') text = 'Location is blocked for this site. Allow it in the browser’s site settings, or set your location by hand.';
     else if (locationState === 'asking') text = 'Finding your location for true north…';
-    else if (stage === 'locating' && !fix) text = 'The browser closed while finding your location last time. Tap below to try again.';
     else text = 'Showing magnetic north until location is known.';
   }
   note.textContent = lowAccuracy ? 'Low accuracy: wave the phone in a figure 8' : text;

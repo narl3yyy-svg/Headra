@@ -32,6 +32,7 @@ opens offline, like an app.
 | 🧲 **Magnetic north** | Tap the heading at the top to switch; tap again to switch back. |
 | 📱 **Flat or upright** | Flat, it follows the top of the phone. Upright, where the back camera points. |
 | 📍 **GPS panel** | Fix status, accuracy, latitude, longitude, altitude, speed and the age of the last fix. |
+| ✍️ **Location by hand** | Paste coordinates once for true north without GPS. |
 | ✈️ **Works offline** | The magnetic model is built in, and the last declination is remembered. |
 | 🔆 **Screen stays on** | While you use it. |
 | 📲 **Installable** | Add to Home Screen to use it like an app. |
@@ -46,6 +47,11 @@ satellites or signal strength. The [Android app](https://narl3y.bid/app/headra) 
 2. Tap **Start** if asked (iPhone) and allow motion access. The compass starts on magnetic north.
 3. Tap **Use my location for true north** and allow location. It is used only for true north and the GPS panel.
 4. Tap the heading to switch between true and magnetic north.
+
+**No GPS, or a browser that closes when asked for location?** Tap **Set location by hand** and
+paste coordinates (for example `36.17, -115.14`, or a maps link). True north then works without
+the browser's location at all; the place is saved on the phone. Some Android browsers, such as
+some Chromium builds, crash when a page asks for location: use this, or Chrome or Firefox.
 
 > **Tip:** if the heading wanders, wave the phone in a figure 8, away from magnets and metal.
 

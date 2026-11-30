@@ -21,7 +21,10 @@
     </button>
     <canvas class="dial" data-dial role="img" aria-label="Compass"></canvas>
     <p class="note" data-note></p>
-    <button type="button" class="locate" data-locate hidden>Use my location for true north</button>
+    <div class="locate-row">
+      <button type="button" class="locate" data-locate hidden>Use my location for true north</button>
+      <button type="button" class="linkish" data-manual-open>Set location by hand</button>
+    </div>
 
     <section class="gps" aria-labelledby="gps-t">
       <h2 id="gps-t">GPS</h2>
@@ -38,6 +41,21 @@
       <p class="fine" data-gps-note>Browsers don't show satellite details; the Android app does.</p>
     </section>
   </main>
+
+  <div class="sheet" data-manual hidden>
+    <form class="card" data-manual-form>
+      <h1>Set your location</h1>
+      <p>For true north, Headra needs roughly where you are (within a few kilometres is plenty). It stays on this phone.</p>
+      <input class="field" data-manual-input inputmode="text" autocomplete="off" placeholder="36.17, -115.14" aria-label="Latitude and longitude">
+      <p class="hint">In a maps app, long-press your spot and copy the coordinates (or paste the link).</p>
+      <p class="error" data-manual-error role="alert" hidden></p>
+      <button type="submit" class="btn">Save</button>
+      <div class="row2">
+        <button type="button" class="linkish" data-manual-cancel>Cancel</button>
+        <button type="button" class="linkish" data-manual-clear hidden>Forget this location</button>
+      </div>
+    </form>
+  </div>
 
   <div class="sheet" data-start hidden>
     <div class="card">
